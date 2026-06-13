@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffe9f3">
+<title>🪜 사다리타기</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Comic Sans MS', 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    background: linear-gradient(135deg, #ffe9f3 0%, #e9f3ff 50%, #fff7e9 100%);
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 20px 12px 40px; color: #5a4a6a;
+  }
+  h1 {
+    font-size: 2.2rem; margin: 10px 0 4px; color: #ff6fa3;
+    text-shadow: 2px 2px 0 #fff, 3px 3px 0 #ffd1e3; letter-spacing: 1px;
+  }
+  .subtitle { font-size: .95rem; color: #9b8aad; margin-bottom: 18px; text-align:center; }
+
+  .card {
+    background: #fff; border-radius: 24px;
+    box-shadow: 0 8px 30px rgba(255,140,180,.18);
+    padding: 22px; width: 100%; max-width: 760px; margin-bottom: 18px;
+  }
+
+  /* setup */
+  .setup-row { display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; }
+  .stepper { display:flex; align-items:center; gap:10px; background:#fff7fb; border:3px solid #ffd1e3; border-radius:999px; padding:6px 10px; }
+  .stepper button { width:38px; height:38px; padding:0; font-size:1.4rem; line-height:1; }
+  #count { font-size:1.4rem; font-weight:bold; min-width:36px; text-align:center; color:#ff6fa3; }
+  .setup-label { font-weight:bold; color:#5aa9e6; }
+
+  /* board */
+  #boardCard { display:none; }
+  .board-inner { margin: 0 auto; }
+  .grid-row { display:grid; gap:0; width:100%; }
+  .cell { display:flex; flex-direction:column; align-items:center; padding:0 7px; }
+  .chip-input {
+    width:100%; max-width:88px; text-align:center; font-family:inherit; font-weight:bold;
+    font-size:.9rem; border:3px solid; border-radius:12px; padding:7px 4px; background:#fff; color:#5a4a6a;
+  }
+  .chip-input:focus { outline:none; filter:brightness(.97); }
+  /* compact mode: many players → narrow columns */
+  #boardCard.compact .cell { padding:0 3px; }
+  #boardCard.compact .chip-input { font-size:.72rem; padding:5px 2px; border-width:2px; border-radius:9px; }
+  #boardCard.compact .run-btn { font-size:.72rem; padding:5px 0; }
+  .run-btn {
+    margin-top:6px; width:100%; max-width:88px; border:none; border-radius:999px;
+    padding:6px 0; font-size:.82rem; font-weight:bold; color:#fff; cursor:pointer;
+    transition:transform .1s;
+  }
+  .run-btn:active { transform:scale(.9); }
+  .run-btn:disabled { filter:grayscale(.5) opacity(.6); cursor:not-allowed; }
+  .results-row { margin-top:6px; }
+  .results-row .chip-input { border-color:#cdbfe0 !important; }
+  .res-win { box-shadow:0 0 0 3px #fff, 0 0 0 6px currentColor; }
+
+  .canvas-wrap { width:100%; display:flex; justify-content:center; }
+  canvas { display:block; }
+
+  #resultBox { margin-top:14px; min-height:26px; text-align:center; font-size:1.02rem; line-height:1.7; }
+  .result-line b { font-size:1.08rem; }
+
+  .controls { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:16px; }
+  button {
+    font-family:inherit; font-size:1.02rem; font-weight:bold; border:none; border-radius:999px;
+    padding:12px 24px; cursor:pointer; transition:transform .12s; color:#fff;
+  }
+  button:active { transform:scale(.94); }
+  .btn-make { background:linear-gradient(135deg,#7ec8ff,#5aa9e6); box-shadow:0 5px 0 #4691cc; }
+  .btn-all  { background:linear-gradient(135deg,#ffe08a,#ffc93c); box-shadow:0 5px 0 #e0aa20; color:#7a5a10; }
+  .btn-shuf { background:linear-gradient(135deg,#a0e8b0,#5fcf80); box-shadow:0 5px 0 #3fae60; }
+  .btn-draw { background:linear-gradient(135deg,#ffb3c9,#ff6fa3); box-shadow:0 5px 0 #e05085; }
+  .btn-draw.on { background:linear-gradient(135deg,#ff6fa3,#e05085); box-shadow:0 5px 0 #b03868; }
+  .btn-reset{ background:linear-gradient(135deg,#c9b6ff,#a98fff); box-shadow:0 5px 0 #8a6fe0; }
+  button:disabled { filter:grayscale(.6) opacity(.6); cursor:not-allowed; box-shadow:0 5px 0 #ccc; }
+
+  .toast {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:#5a4a6a; color:#fff; padding:10px 20px; border-radius:999px;
+    font-size:.9rem; opacity:0; transition:opacity .3s; pointer-events:none; z-index:99;
+  }
+  .toast.show { opacity:.95; }
+</style>
+</head>
+<body>
+  <h1>🪜 사다리타기</h1>
+  <div class="subtitle">사다리는 숨겨져 있어요! 이름과 당첨을 적고, 이름을 누르면 결과가 짠 ✨</div>
+
+  <div class="card" id="setupCard">
+    <div class="setup-row">
+      <span class="setup-label">🙋 몇 명이서 할까요?</span>
+      <div class="stepper">
+        <button class="btn-make" id="minusBtn">−</button>
+        <span id="count">4</span>
+        <button class="btn-make" id="plusBtn">+</button>
+      </div>
+      <button class="btn-make" id="makeBtn">🪜 사다리 만들기</button>
+    </div>
+  </div>
+
+  <div class="card" id="boardCard">
+    <div class="board-inner" id="boardInner">
+      <div class="grid-row names-row"   id="namesRow"></div>
+      <div class="canvas-wrap"><canvas id="ladder"></canvas></div>
+      <div class="grid-row results-row" id="resultsRow"></div>
+    </div>
+    <div id="resultBox">위쪽 <b>이름</b> 또는 <b>달리기 버튼</b>을 눌러보세요! 👆</div>
+    <div class="controls">
+      <button class="btn-all"   id="allBtn">👀 전체 결과 보기</button>
+      <button class="btn-shuf"  id="shufBtn">🔀 사다리 다시 섞기</button>
+      <button class="btn-draw"  id="drawBtn">✏️ 다리 직접 그리기</button>
+      <button class="btn-reset" id="resetBtn">↩️ 처음으로</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $('ladder'), ctx = canvas.getContext('2d');
+  const palette = ['#ff6fa3','#5aa9e6','#ffc93c','#7bd389','#c9a0ff','#ff944d','#4ecdc4','#f06595','#9775fa','#74c0fc','#ffa94d','#63e6be'];
+
+  let N = 4, bridges = [], colX = [], topY, bottomY, W;
+  let busy = false, completed = [], revealRungs = false, drawMode = false;
+  const LEVELS = 12;
+
+  const color = i => palette[i%palette.length];
+  function toast(m){ const e=$('toast'); e.textContent=m; e.classList.add('show'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('show'),1800); }
+
+  // ---- count stepper ----
+  $('minusBtn').onclick=()=>{ N=Math.max(2,N-1); $('count').textContent=N; };
+  $('plusBtn').onclick =()=>{ N=Math.min(12,N+1); $('count').textContent=N; };
+
+  // ---- build editable inputs ----
+  const sampleNames=['민지','철수','영희','준호','수빈','지훈'];
+  const sampleResults=['커피 사기','꽝','당첨! 🎉','설거지','청소','간식 쏘기'];
+  function buildInputs(){
+    const nrow=$('namesRow'), rrow=$('resultsRow');
+    const tpl=`repeat(${N},1fr)`;
+    nrow.style.gridTemplateColumns=tpl; rrow.style.gridTemplateColumns=tpl;
+    nrow.innerHTML=''; rrow.innerHTML='';
+    for(let i=0;i<N;i++){
+      const c=color(i);
+      // name cell + run button
+      const ncell=document.createElement('div'); ncell.className='cell';
+      const nin=document.createElement('input');
+      nin.className='chip-input name-in'; nin.style.borderColor=c; nin.style.color=c;
+      nin.placeholder='이름'; nin.value=(N<=6?sampleNames[i]:'')||'';
+      const rb=document.createElement('button');
+      rb.className='run-btn'; rb.style.background=c; rb.textContent='🏃 달리기'; rb.dataset.i=i;
+      rb.onclick=()=>runOne(i);
+      nin.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault(); runOne(i);} });
+      ncell.appendChild(nin); ncell.appendChild(rb);
+      nrow.appendChild(ncell);
+      // result cell
+      const rcell=document.createElement('div'); rcell.className='cell';
+      const rin=document.createElement('input');
+      rin.className='chip-input res-in'; rin.style.color='#7a6a8c';
+      rin.placeholder='당첨'; rin.value=(N<=6?sampleResults[i]:'')||'';
+      rcell.appendChild(rin);
+      rrow.appendChild(rcell);
+    }
+  }
+  const nameAt   = i => ($('namesRow').querySelectorAll('.name-in')[i].value.trim()   || `참가자${i+1}`);
+  const resultAt = i => ($('resultsRow').querySelectorAll('.res-in')[i].value.trim()  || `결과${i+1}`);
+  const resInput = i => $('resultsRow').querySelectorAll('.res-in')[i];
+  const runBtn   = i => document.querySelectorAll('.run-btn')[i];
+
+  // ---- ladder geometry ----
+  // a bridge connects pole c1 at height y1 to pole c2 at height y2 (horizontal OR diagonal)
+  function buildRungs(){
+    bridges=[];
+    const used=Array.from({length:LEVELS},()=>new Array(N).fill(false));
+    const target=Math.max(N,Math.round(N*1.7));
+    let placed=0,tries=0;
+    while(placed<target && tries<target*50){
+      tries++;
+      const lv=Math.floor(Math.random()*LEVELS);
+      const col=Math.floor(Math.random()*(N-1));
+      if(used[lv][col]) continue;
+      if(col>0 && used[lv][col-1]) continue;
+      if(col<N-2 && used[lv][col+1]) continue;
+      used[lv][col]=true;
+      const y=levelY(lv);
+      bridges.push({c1:col,y1:y,c2:col+1,y2:y});
+      placed++;
+    }
+  }
+  function layout(){
+    const inner=$('boardInner'), card=$('boardCard');
+    const avail=window.innerWidth-24-44;          // body padding + card padding
+    W=Math.max(300, Math.min(avail, N*112));      // fit viewport, grow with N
+    card.style.maxWidth=(W+44)+'px';
+    const compact=W/N<82;
+    card.classList.toggle('compact',compact);
+    document.querySelectorAll('.run-btn').forEach(b=>b.textContent=compact?'🏃':'🏃 달리기');
+    inner.style.width=W+'px';
+    const H=440, dpr=window.devicePixelRatio||1;
+    canvas.width=W*dpr; canvas.height=H*dpr;
+    canvas.style.width=W+'px'; canvas.style.height=H+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    colX=Array.from({length:N},(_,i)=>W*(i+0.5)/N);
+    topY=24; bottomY=H-24;
+  }
+  const levelY = lv => topY + (bottomY-topY)*(lv+1)/(LEVELS+1);
+
+  function draw(extra){
+    ctx.clearRect(0,0,W,canvas.height);
+    // vertical poles
+    ctx.lineWidth=4; ctx.lineCap='round'; ctx.strokeStyle='#e7dff2';
+    for(let i=0;i<N;i++){ ctx.beginPath(); ctx.moveTo(colX[i],topY); ctx.lineTo(colX[i],bottomY); ctx.stroke(); }
+    // start caps (colored dots) so each line is clearly clickable target
+    for(let i=0;i<N;i++){ ctx.beginPath(); ctx.arc(colX[i],topY,6,0,7); ctx.fillStyle=color(i); ctx.fill(); }
+    // bridges: hidden by default; shown while running / 전체보기 / 그리기 모드
+    if(revealRungs){
+      ctx.lineWidth=4; ctx.strokeStyle='#cdbfe0'; ctx.lineCap='round';
+      for(const b of bridges){ ctx.beginPath(); ctx.moveTo(colX[b.c1],b.y1); ctx.lineTo(colX[b.c2],b.y2); ctx.stroke(); }
+    }
+    for(const p of completed) strokePath(p);
+    if(extra) strokePath(extra);
+  }
+  function strokePath(p){
+    ctx.strokeStyle=p.color; ctx.lineWidth=6; ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.beginPath(); p.pts.forEach((q,i)=> i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y)); ctx.stroke();
+    const h=p.pts[p.pts.length-1];
+    ctx.beginPath(); ctx.arc(h.x,h.y,8,0,7); ctx.fillStyle=p.color; ctx.fill();
+    ctx.lineWidth=3; ctx.strokeStyle='#fff'; ctx.stroke();
+  }
+
+  // descend the pole; whenever the next unused bridge endpoint on this pole is
+  // reached, cross it (horizontal or diagonal) to the other pole. supports free-drawn bridges.
+  function computePath(start){
+    let col=start, y=topY;
+    const pts=[{x:colX[col],y}];
+    const used=new Set();
+    for(let guard=0; guard<bridges.length+2; guard++){
+      let bestY=Infinity, bestIdx=-1, bestEnd=0;
+      bridges.forEach((b,bi)=>{
+        if(used.has(bi)) return;
+        if(b.c1===col && b.y1>=y-0.5 && b.y1<bestY){ bestY=b.y1; bestIdx=bi; bestEnd=1; }
+        if(b.c2===col && b.y2>=y-0.5 && b.y2<bestY){ bestY=b.y2; bestIdx=bi; bestEnd=2; }
+      });
+      if(bestIdx<0) break;
+      const b=bridges[bestIdx];
+      pts.push({x:colX[col],y:bestY});                 // walk down to the endpoint
+      if(bestEnd===1){ col=b.c2; y=b.y2; } else { col=b.c1; y=b.y1; } // cross the bridge
+      pts.push({x:colX[col],y});
+      used.add(bestIdx);
+    }
+    pts.push({x:colX[col],y:bottomY});
+    return {endCol:col, pts};
+  }
+
+  function animate(start,clr){
+    return new Promise(resolve=>{
+      const {endCol,pts}=computePath(start);
+      const segs=[]; let total=0;
+      for(let i=1;i<pts.length;i++){ const d=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y); segs.push(d); total+=d; }
+      const dur=Math.max(800,total*4), t0=performance.now();
+      (function frame(now){
+        const prog=Math.min(1,(now-t0)/dur), tgt=total*prog;
+        const drawn=[pts[0]]; let acc=0;
+        for(let i=1;i<pts.length;i++){
+          if(acc+segs[i-1]<=tgt){ drawn.push(pts[i]); acc+=segs[i-1]; }
+          else{ const f=(tgt-acc)/segs[i-1]; drawn.push({x:pts[i-1].x+(pts[i].x-pts[i-1].x)*f,y:pts[i-1].y+(pts[i].y-pts[i-1].y)*f}); break; }
+        }
+        draw({color:clr,pts:drawn});
+        if(prog<1) requestAnimationFrame(frame);
+        else resolve({endCol,pts});
+      })(performance.now());
+    });
+  }
+
+  async function runOne(i){
+    if(busy) return; busy=true; setBtns(true);
+    revealRungs=true; // reveal the whole ladder shape when running
+    const clr=color(i);
+    const {endCol,pts}=await animate(i,clr);
+    completed=completed.filter(p=>p.owner!==i);
+    completed.push({color:clr,pts,owner:i}); draw();
+    // highlight landed result
+    document.querySelectorAll('.res-in').forEach(el=>el.classList.remove('res-win'));
+    const ri=resInput(endCol); ri.classList.add('res-win'); ri.style.color=clr;
+    $('resultBox').innerHTML=`<div class="result-line">🎉 <b style="color:${clr}">${nameAt(i)}</b> 님은 → <b style="color:${clr}">${resultAt(endCol)}</b> !</div>`;
+    busy=false; setBtns(false);
+  }
+
+  function showAll(){
+    if(busy) return;
+    // instant reveal: show every rung + every path at once, no animation
+    revealRungs=true; completed=[];
+    document.querySelectorAll('.res-in').forEach(el=>el.classList.remove('res-win'));
+    const lines=[];
+    for(let i=0;i<N;i++){
+      const clr=color(i), {endCol,pts}=computePath(i);
+      completed.push({color:clr,pts,owner:i});
+      resInput(endCol).classList.add('res-win');
+      lines.push(`<div class="result-line"><b style="color:${clr}">${nameAt(i)}</b> → <b>${resultAt(endCol)}</b></div>`);
+    }
+    draw();
+    $('resultBox').innerHTML=lines.join('');
+  }
+
+  function setBtns(d){
+    document.querySelectorAll('.run-btn').forEach(b=>b.disabled=d);
+    ['allBtn','shufBtn'].forEach(id=>$(id).disabled=d);
+  }
+
+  // ---- run by clicking the top cap (only when NOT drawing) ----
+  canvas.addEventListener('click',e=>{
+    if(busy||drawMode) return;
+    const r=canvas.getBoundingClientRect();
+    const x=e.clientX-r.left, y=e.clientY-r.top;
+    if(y<topY+40){ for(let i=0;i<N;i++) if(Math.abs(x-colX[i])<W/N/2){ runOne(i); break; } }
+  });
+
+  // ---- free-draw mode: drag between poles to make a bridge (diagonal ok); tap a bridge to delete ----
+  let dragging=false, dragStart=null, dragCur=null, moved=false;
+  const evPos=e=>{ const r=canvas.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
+  function snap(p){
+    let c=0,best=1e9; for(let i=0;i<N;i++){ const d=Math.abs(p.x-colX[i]); if(d<best){best=d;c=i;} }
+    return {c, y:Math.max(topY+8, Math.min(bottomY-8, p.y))};
+  }
+  function distToSeg(px,py,x1,y1,x2,y2){
+    const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy;
+    if(l2===0) return Math.hypot(px-x1,py-y1);
+    let t=((px-x1)*dx+(py-y1)*dy)/l2; t=Math.max(0,Math.min(1,t));
+    return Math.hypot(px-(x1+t*dx), py-(y1+t*dy));
+  }
+  canvas.addEventListener('pointerdown',e=>{
+    if(!drawMode||busy) return;
+    e.preventDefault();
+    const p=evPos(e); dragStart=snap(p); dragCur=dragStart; dragging=true; moved=false;
+    try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!dragging) return;
+    const p=evPos(e); dragCur=snap(p);
+    if(Math.hypot(p.x-colX[dragStart.c], p.y-dragStart.y)>10) moved=true;
+    drawPreview();
+  });
+  canvas.addEventListener('pointerup',e=>{
+    if(!dragging) return; dragging=false;
+    const s=dragStart, t=dragCur, p=evPos(e);
+    if(!moved || s.c===t.c){
+      // tap = delete nearest bridge
+      let idx=-1,best=14;
+      bridges.forEach((b,i)=>{ const d=distToSeg(p.x,p.y,colX[b.c1],b.y1,colX[b.c2],b.y2); if(d<best){best=d;idx=i;} });
+      if(idx>=0){ bridges.splice(idx,1); }
+    } else {
+      bridges.push({c1:s.c,y1:s.y,c2:t.c,y2:t.y});
+    }
+    completed=[]; draw();
+  });
+  function drawPreview(){
+    draw();
+    ctx.save();
+    ctx.setLineDash([7,6]); ctx.lineWidth=5; ctx.lineCap='round'; ctx.strokeStyle='#ff6fa3';
+    ctx.beginPath(); ctx.moveTo(colX[dragStart.c],dragStart.y); ctx.lineTo(colX[dragCur.c],dragCur.y); ctx.stroke();
+    ctx.setLineDash([]);
+    [[dragStart],[dragCur]].forEach(([q])=>{ ctx.beginPath(); ctx.arc(colX[q.c],q.y,7,0,7); ctx.fillStyle='#ff6fa3'; ctx.fill(); });
+    ctx.restore();
+  }
+
+  function setDrawMode(on){
+    drawMode=on; completed=[];
+    $('drawBtn').classList.toggle('on',on);
+    $('drawBtn').textContent= on ? '✅ 그리기 완료' : '✏️ 다리 직접 그리기';
+    canvas.style.cursor= on ? 'crosshair' : 'default';
+    canvas.style.touchAction= on ? 'none' : 'auto';
+    ['allBtn','shufBtn'].forEach(id=>$(id).disabled=on);
+    document.querySelectorAll('.run-btn').forEach(b=>b.disabled=on);
+    if(on){ revealRungs=true; draw(); $('resultBox').innerHTML='한 줄에서 다른 줄로 <b>드래그</b>하면 다리가 생겨요 (대각선 OK). 다리를 <b>톡</b> 누르면 삭제 ✏️'; }
+    else { revealRungs=false; draw(); $('resultBox').innerHTML='다 그렸어요! 이제 이름이나 🏃 달리기를 눌러보세요 👆'; }
+  }
+
+  // ---- buttons ----
+  $('makeBtn').onclick=()=>{
+    buildInputs(); layout(); buildRungs(); completed=[]; revealRungs=false; draw();
+    $('setupCard').style.display='none'; $('boardCard').style.display='block';
+    $('resultBox').innerHTML='이름과 당첨을 적고, <b>이름</b>이나 <b>🏃 달리기</b>를 눌러보세요! 👆';
+  };
+  $('shufBtn').onclick=()=>{ if(busy)return; buildRungs(); completed=[]; revealRungs=false; draw();
+    document.querySelectorAll('.res-in').forEach(el=>el.classList.remove('res-win'));
+    $('resultBox').innerHTML='사다리를 다시 숨겼어요! 다시 눌러보세요 🔀'; };
+  $('allBtn').onclick=showAll;
+  $('drawBtn').onclick=()=>{ if(busy)return; setDrawMode(!drawMode); };
+  $('resetBtn').onclick=()=>{ if(drawMode) setDrawMode(false); $('boardCard').style.display='none'; $('setupCard').style.display='block'; };
+
+  window.addEventListener('resize',()=>{ if($('boardCard').style.display==='block'){ layout(); draw(); } });
+  if('serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{})); } // 출시: PWA-Ready
+})();
+</script>
+</body>
+</html>

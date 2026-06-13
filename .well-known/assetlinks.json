@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "PWABUILDER_에서_받은_패키지ID로_교체",
+    "sha256_cert_fingerprints": ["PWABUILDER_Signing_key_SHA256_지문으로_교체"]
+  }
+}]
